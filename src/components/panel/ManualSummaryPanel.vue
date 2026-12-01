@@ -83,11 +83,20 @@
         <li v-if="requirePhone" class="rounded-full bg-white px-2.5 py-1 shadow-[inset_0_0_0_2px_#ecdcc9]">{{ t("manualSummary.phoneRequired") }}</li>
       </ul>
 
+      <ExclusionsCard
+          v-if="!isDrawCompleted && participants.length >= 2"
+          :people="people"
+          :pairs="exclusionChips"
+          :feasible="exclusionsFeasible"
+          @add="(a, b) => $emit('add-exclusion', a, b)"
+          @remove="(key) => $emit('remove-exclusion', key)"
+      />
+
       <button
           v-if="!isDrawCompleted"
           type="button"
           class="xm-btn xm-btn-red xm-btn-lg xm-shine xm-ready mt-5 w-full"
-          :disabled="participants.length < 3 || isCreatingEvent"
+          :disabled="participants.length < 3 || isCreatingEvent || !exclusionsFeasible"
           @click="$emit('create-event')">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></svg>
         <span v-if="!isCreatingEvent">{{ t("draw.manualButtons.create") }}</span>
@@ -102,18 +111,22 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Participant } from "../draw/types";
+import ExclusionsCard, { type ExclusionChip } from "@/components/draw/ExclusionsCard.vue";
 import SantaCharacter from "@/components/christmas/SantaCharacter.vue";
 import ChristmasFigure from "@/components/christmas/ChristmasFigure.vue";
 
-defineProps<{
+const props = defineProps<{
   participants: Participant[];
   requireAddress: boolean;
   requirePhone: boolean;
   isCreatingEvent: boolean;
   editingParticipantId: number | null;
   isDrawCompleted: boolean;
+  exclusionChips: ExclusionChip[];
+  exclusionsFeasible: boolean;
 }>();
 
 defineEmits<{
@@ -121,7 +134,11 @@ defineEmits<{
   (e: "reset-draw"): void;
   (e: "edit", participant: Participant): void;
   (e: "remove", id: number): void;
+  (e: "add-exclusion", a: number, b: number): void;
+  (e: "remove-exclusion", key: string): void;
 }>();
+
+const people = computed(() => props.participants.map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`.trim() })));
 
 const { t } = useI18n();
 

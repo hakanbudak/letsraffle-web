@@ -48,6 +48,13 @@ export interface DrawDetail {
   language?: string;
   participantCount?: number;
   participants: InvitedParticipant[];
+  exclusions?: DrawExclusion[];
+  exclusionsFeasible?: boolean;
+}
+
+export interface DrawExclusion {
+  id: number;
+  participantIds: [number, number];
 }
 
 export interface DrawListItem {

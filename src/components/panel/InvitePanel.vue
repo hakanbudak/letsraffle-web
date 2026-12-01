@@ -99,6 +99,17 @@
         <p class="max-w-[260px] text-[15px] font-semibold text-ink-soft">{{ t("invitePanel.saveFirst") }}</p>
       </div>
 
+      <ExclusionsCard
+          v-if="drawId && isOrganizerSaved"
+          :people="people"
+          :pairs="exclusionChips"
+          :feasible="exclusionsFeasible ?? true"
+          :busy="isSavingExclusion"
+          :disabled="isDrawLocked"
+          @add="(a, b) => $emit('add-exclusion', a, b)"
+          @remove="(key) => $emit('remove-exclusion', key)"
+      />
+
       <div v-if="drawId" class="mt-auto pt-5">
         <button
             type="button"
@@ -116,7 +127,8 @@
           <span class="flex-1 text-sm font-bold">{{ executeDrawError }}</span>
           <button type="button" class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-xl leading-none text-[#b42318]" :aria-label="t('common.close')" @click="$emit('clear-error')">×</button>
         </div>
-        <p v-if="!canExecuteDraw" class="mt-3 text-[13px] font-semibold text-ink-muted">{{ t("draw.executeButtonHint") }}</p>
+        <p v-if="!canExecuteDraw && invitedParticipants.length >= 3 && exclusionsFeasible === false" class="mt-3 text-[13px] font-semibold text-ink-muted">{{ t("alerts.exclusionsImpossible") }}</p>
+        <p v-else-if="!canExecuteDraw" class="mt-3 text-[13px] font-semibold text-ink-muted">{{ t("draw.executeButtonHint") }}</p>
         <p v-else-if="hasDrawDate" class="mt-3 text-[13px] font-semibold text-ink-muted">{{ t("draw.readyForDrawMessage") }}</p>
       </div>
     </section>
@@ -127,6 +139,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { InvitedParticipant } from "../draw/types";
+import ExclusionsCard, { type ExclusionChip } from "@/components/draw/ExclusionsCard.vue";
 import ChristmasFigure from "@/components/christmas/ChristmasFigure.vue";
 import ShareButtons from "@/components/draw/ShareButtons.vue";
 
@@ -145,7 +158,14 @@ const props = defineProps<{
   isOrganizerSaved?: boolean;
   isDrawLocked?: boolean;
   executeDrawError?: string;
+  exclusionChips: ExclusionChip[];
+  exclusionsFeasible?: boolean;
+  isSavingExclusion?: boolean;
 }>();
+
+const people = computed(() =>
+  props.invitedParticipants.map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`.trim() }))
+);
 
 const hasDrawDate = computed(() => {
   return props.isDrawDateEnabled && props.drawDate && props.drawDate.trim() !== "";
@@ -158,6 +178,8 @@ defineEmits<{
   (e: "delete-participant", participantId: number): void;
   (e: "show-ready-info"): void;
   (e: "clear-error"): void;
+  (e: "add-exclusion", a: number, b: number): void;
+  (e: "remove-exclusion", key: string): void;
 }>();
 
 const { t } = useI18n();

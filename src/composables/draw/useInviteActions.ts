@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n";
 import QRCode from "qrcode";
 import confetti from "canvas-confetti";
 import api from "@/services/api";
-import type { Participant, ParticipantForm, InvitedParticipant } from "@/components/draw/types";
+import type { Participant, ParticipantForm, InvitedParticipant, DrawExclusion } from "@/components/draw/types";
 import type { Ref } from "vue";
 import type { Router } from "vue-router";
 import { setLocale, type Locale } from "@/i18n";
@@ -39,6 +39,9 @@ export function useInviteActions(options: Options) {
   const isOrganizerSaved = ref<boolean>(false);
   const isInviteDrawLocked = ref<boolean>(false);
   const executeDrawError = ref<string>("");
+  const exclusions = ref<DrawExclusion[]>([]);
+  const exclusionsFeasible = ref<boolean>(true);
+  const isSavingExclusion = ref<boolean>(false);
 
   const minDrawDate = computed(() => {
     const min = new Date();
@@ -102,6 +105,8 @@ export function useInviteActions(options: Options) {
     try {
       const { data } = await api.get(`/api/v1/draws/${inviteCode.value}`);
       invitedParticipants.value = data.participants || [];
+      exclusions.value = data.exclusions || [];
+      exclusionsFeasible.value = data.exclusionsFeasible ?? true;
 
       if (data.inviteCode && !inviteCode.value) {
         setInviteLink(data.inviteCode);
@@ -211,7 +216,38 @@ export function useInviteActions(options: Options) {
     }
   };
 
-  const canExecuteDraw = computed(() => invitedParticipants.value.length >= 3 && !!drawId.value);
+  const canExecuteDraw = computed(
+    () => invitedParticipants.value.length >= 3 && !!drawId.value && exclusionsFeasible.value
+  );
+
+  const addExclusion = async (a: number, b: number) => {
+    if (!drawId.value) return;
+    isSavingExclusion.value = true;
+    try {
+      const { data } = await api.post(`/api/v1/draws/${drawId.value}/exclusions`, { participantIds: [a, b] });
+      if (!exclusions.value.some((e) => e.id === data.exclusion.id)) {
+        exclusions.value = [...exclusions.value, data.exclusion];
+      }
+      exclusionsFeasible.value = data.exclusionsFeasible;
+    } catch (error) {
+      console.error("Eşleşme kısıtı eklenemedi:", error);
+    } finally {
+      isSavingExclusion.value = false;
+    }
+  };
+
+  const removeExclusion = async (exclusionId: number) => {
+    if (!drawId.value) return;
+    isSavingExclusion.value = true;
+    try {
+      await api.delete(`/api/v1/draws/${drawId.value}/exclusions/${exclusionId}`);
+      await fetchInvitedParticipants();
+    } catch (error) {
+      console.error("Eşleşme kısıtı kaldırılamadı:", error);
+    } finally {
+      isSavingExclusion.value = false;
+    }
+  };
 
   const executeDraw = async () => {
     if (!drawId.value || !canExecuteDraw.value) return;
@@ -257,7 +293,9 @@ export function useInviteActions(options: Options) {
       
       await fetchInvitedParticipants();
     } catch (error) {
-      executeDrawError.value = error.response?.data?.detail || t("alerts.executeDrawError");
+      const detail = error.response?.data?.detail;
+      executeDrawError.value =
+        detail === "exclusions_impossible" ? t("alerts.exclusionsImpossible") : detail || t("alerts.executeDrawError");
     } finally {
       isExecutingDraw.value = false;
     }
@@ -269,6 +307,9 @@ export function useInviteActions(options: Options) {
     try {
       await api.delete(`/api/v1/draws/${drawId.value}/participants/${participantId}`);
       invitedParticipants.value = invitedParticipants.value.filter((p) => p.id !== participantId);
+      if (exclusions.value.some((e) => e.participantIds.includes(participantId))) {
+        await fetchInvitedParticipants();
+      }
     } catch (error) {
       console.error("Katılımcı silinirken hata:", error);
     } finally {
@@ -301,6 +342,8 @@ export function useInviteActions(options: Options) {
     deletingParticipantId.value = null;
     isInviteDrawLocked.value = false;
     executeDrawError.value = "";
+    exclusions.value = [];
+    exclusionsFeasible.value = true;
   };
 
   return {
@@ -333,6 +376,11 @@ export function useInviteActions(options: Options) {
     isInviteDrawLocked,
     resetInviteDraw,
     clearExecuteDrawError,
+    exclusions,
+    exclusionsFeasible,
+    isSavingExclusion,
+    addExclusion,
+    removeExclusion,
   };
 }
 
