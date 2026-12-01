@@ -4,11 +4,14 @@ import confetti from "canvas-confetti";
 import api from "@/services/api";
 import type { Participant } from "@/components/draw/types";
 import type { Ref } from "vue";
+import { pairsWithin, type ExclusionPair } from "@/utils/exclusions";
 
 interface Options {
   participants: Ref<Participant[]>;
   requireAddress: Ref<boolean>;
   requirePhone: Ref<boolean>;
+  /** Pairs of participant ids (local ids) who must not draw each other. */
+  exclusions?: Ref<ExclusionPair[]>;
 }
 
 export function useManualCreate(options: Options) {
@@ -28,7 +31,12 @@ export function useManualCreate(options: Options) {
 
     isCreatingEvent.value = true;
     try {
+      const people = options.participants.value;
+      const index = new Map(people.map((p, i) => [p.id, i]));
+      const exclusions = pairsWithin(people.map((p) => p.id), options.exclusions?.value ?? [])
+        .map(([a, b]) => [index.get(a), index.get(b)]);
       const payload = {
+        exclusions,
         addressRequired: options.requireAddress.value,
         phoneNumberRequired: options.requirePhone.value,
         language: locale.value,
@@ -66,6 +74,7 @@ export function useManualCreate(options: Options) {
   const resetDraw = () => {
     isDrawCompleted.value = false;
     options.participants.value = [];
+    if (options.exclusions) options.exclusions.value = [];
   };
 
   return {

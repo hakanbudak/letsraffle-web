@@ -206,6 +206,10 @@
         :is-creating-event="isCreatingEvent"
         :editing-participant-id="editingParticipantId"
         :is-draw-completed="isDrawCompleted"
+        :exclusion-chips="manualExclusionChips"
+        :exclusions-feasible="manualExclusionsFeasible"
+        @add-exclusion="addManualExclusion"
+        @remove-exclusion="removeManualExclusion"
         @create-event="handleCreateEvent"
         @reset-draw="handleResetDraw"
         @edit="editParticipant"
@@ -228,6 +232,11 @@
         :is-organizer-saved="isOrganizerSaved"
         :is-draw-locked="isInviteDrawLocked"
         :execute-draw-error="executeDrawError"
+        :exclusion-chips="inviteExclusionChips"
+        :exclusions-feasible="exclusionsFeasible"
+        :is-saving-exclusion="isSavingExclusion"
+        @add-exclusion="addExclusion"
+        @remove-exclusion="(key) => removeExclusion(Number(key))"
         @copy="copyToClipboard"
         @refresh="fetchInvitedParticipants"
         @execute-draw="executeDraw"
@@ -255,6 +264,7 @@ import UserMenu from "@/components/ui-kit/UserMenu.vue";
 import AppHeader from "@/components/layout/AppHeader.vue";
 import DrawSettings from "@/components/draw/DrawSettings.vue";
 import { setLocale, type Locale } from "@/i18n";
+import { isDrawPossible, pairKey, pairsWithin, type ExclusionPair } from "@/utils/exclusions";
 import { useLocalePath } from "@/i18n/localized";
 
 const router = useRouter();
@@ -284,6 +294,21 @@ const {
   removeParticipant,
 } = useDrawForm();
 
+// Manual mode: "keep apart" pairs live on the page until the draw is created.
+const manualExclusions = ref<ExclusionPair[]>([]);
+const manualIds = computed(() => participants.value.map((p) => p.id));
+const manualPairs = computed(() => pairsWithin(manualIds.value, manualExclusions.value));
+const manualExclusionChips = computed(() => manualPairs.value.map(([a, b]) => ({ key: pairKey([a, b]), a, b })));
+const manualExclusionsFeasible = computed(
+  () => manualIds.value.length < 3 || isDrawPossible(manualIds.value, manualPairs.value)
+);
+const addManualExclusion = (a: number, b: number) => {
+  manualExclusions.value = [...manualPairs.value, [a, b]];
+};
+const removeManualExclusion = (key: string) => {
+  manualExclusions.value = manualPairs.value.filter((pair) => pairKey(pair) !== key);
+};
+
 const {
   isCreatingEvent,
   showSuccessModal,
@@ -294,6 +319,7 @@ const {
   participants,
   requireAddress,
   requirePhone,
+  exclusions: manualExclusions,
 });
 
 const {
@@ -326,6 +352,11 @@ const {
   deleteInvitedParticipant,
   resetInviteDraw,
   clearExecuteDrawError,
+  exclusions,
+  exclusionsFeasible,
+  isSavingExclusion,
+  addExclusion,
+  removeExclusion,
 } = useInviteActions({
   participants,
   requireAddress,
@@ -334,6 +365,10 @@ const {
   validateForm,
   router,
 });
+
+const inviteExclusionChips = computed(() =>
+  exclusions.value.map((e) => ({ key: String(e.id), a: e.participantIds[0], b: e.participantIds[1] }))
+);
 
 const showReadyInfoModal = ref<boolean>(false);
 
@@ -516,6 +551,8 @@ const loadDrawDetail = (drawDetail: DrawDetail) => {
     drawDate.value = "";
   }
   invitedParticipants.value = drawDetail.participants || [];
+  exclusions.value = drawDetail.exclusions || [];
+  exclusionsFeasible.value = drawDetail.exclusionsFeasible ?? true;
 
   if (drawDetail.language) {
     const normalizedLang = drawDetail.language.toLowerCase();
