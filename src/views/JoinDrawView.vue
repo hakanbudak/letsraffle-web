@@ -387,7 +387,10 @@ const handleSubmit = async () => {
 
     showSuccessModal.value = true;
   } catch (err: any) {
-    submitError.value = err.response?.data?.detail || t("alerts.joinSubmitError");
+    const detail: string | undefined = err.response?.data?.detail;
+    submitError.value = detail?.startsWith("Draw is not active")
+      ? t("join.code.closed")
+      : detail || t("alerts.joinSubmitError");
   } finally {
     isSubmitting.value = false;
   }
