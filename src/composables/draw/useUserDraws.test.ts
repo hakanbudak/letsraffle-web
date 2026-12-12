@@ -143,6 +143,36 @@ describe('useUserDraws', () => {
     expect(activeDraws.value[0].status).toBe('in_progress')
   })
 
+  it('should include not_completed status draws (date passed with too few people)', async () => {
+    const mockUser = { id: 123, email: 'test@example.com' }
+    const mockDraws = [
+      {
+        id: 1,
+        drawType: 'dynamic',
+        status: 'not_completed',
+        inviteCode: 'test-code',
+        participantCount: 5,
+        createdAt: '2024-01-01T00:00:00Z',
+        drawDate: null,
+      },
+    ]
+
+    localStorageMock.getItem.mockImplementation((key: string) => {
+      if (key === TOKEN_KEY) return 'mock-token'
+      if (key === USER_KEY) return JSON.stringify(mockUser)
+      return null
+    })
+
+    ;(api.get as any).mockResolvedValue({ data: mockDraws })
+
+    const { activeDraws, fetchUserDraw } = useUserDraws()
+
+    await fetchUserDraw()
+
+    expect(activeDraws.value).toHaveLength(1)
+    expect(activeDraws.value[0].status).toBe('not_completed')
+  })
+
   it('should handle 404 error gracefully', async () => {
     const mockUser = { id: 123, email: 'test@example.com' }
     const mockError = {
